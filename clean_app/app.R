@@ -444,7 +444,7 @@ server <- function(input, output, session) {
     ggplot(plot_df, aes(x = x, y = y, color = Player)) +
       geom_line(linewidth = 1) +
       theme_bw() +
-      labs(x = "Score", y = "PDF", color = NULL)
+      labs(x = "Skill", y = "PDF", color = NULL)
   })
   
   # --- Page 3: Simulation ---
