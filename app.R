@@ -3,6 +3,7 @@ library(ggplot2)
 library(dplyr)
 
 n_players <- 8
+default_profile <- "Normal"
 
 # Define baseline player profiles in one central list so you can edit them
 # or add more entries ("Profile Name" = c(alpha = ..., beta = ...))
@@ -15,6 +16,9 @@ player_profiles <- list(
   "First or Eighth" = c(alpha = 0.75, beta = 0.75),
   "Setsuko" = c(alpha = 4, beta = 1)
 )
+
+default_alpha <- player_profiles[[default_profile]][["alpha"]]
+default_beta  <- player_profiles[[default_profile]][["beta"]]
 
 ui <- fluidPage(
   # Custom CSS to tighten vertical spacing and shrink input font/padding
@@ -54,37 +58,34 @@ ui <- fluidPage(
       h3("Choose Player Profiles"),
       div(
         class = "placeholder-box",
-        p(strong("Editable notes: "), "Here, I present the baseline profiles I've set up for different classes of TFT players. The X axis for the plots represents a player's skill output for a particular game, and the Y axis for the plots represents what we can consider the concentration of probability that player achieves that skill level. Importantly, Skill does not directly translate into points! See 3. Simulating Scores")
-      ),
+        p(strong("The goal of this dashboard is to generate many simulations of the first round of the TFT Las Vegas Open in order to get a general idea of what the point cutoff is in a particular lobby over the course of four total matches. This dashboard allows the user to control the relative skill levels and play styles of 8 players and visualize the simulated games over 10,000 iterations.")),
+        p("Here, I present the baseline profiles I've set up for different classes of TFT players. The X axis for the plots represents a player's skill output for a particular game, and the Y axis for the plots represents what we can consider the concentration of probability that player achieves that skill level. Importantly, Skill does not directly translate into points! See 3. Simulating Scores")),
       fluidRow(
         column(
           width = 6,
-          h4("Baseline Profile — Random"),
-          plotOutput("baselinePlot_random", height = "280px"),
-          p(class = "text-muted", "Beta(alpha = 1, beta = 1) equally distributed mass across all skill levels."),
           h4("Baseline Profile - Normal"),
           plotOutput("baselinePlot_normal", height = "280px"),
-          p(class = "text-muted", "Beta(alpha = 2.5, beta = 2.5) concentrates mass around an average skill level with moderate variance."),
+          p(class = "text-muted", "Beta(alpha = 2.5, beta = 2.5) concentrates mass around an average skill level with moderate variance. The probability of good and poor games is equally likely."),
+          h4("Baseline Profile — Random"),
+          plotOutput("baselinePlot_random", height = "280px"),
+          p(class = "text-muted", "Beta(alpha = 1, beta = 1) equally distributed mass across all skill levels. This player is equally likely to play at an extremely poor, moderate, and high levels."),
           h4("Baseline Profile - Good"),
           plotOutput("baselinePlot_good", height = "280px"),
-          p(class = "text-muted", " Beta(alpha = 3, beta = 2) concentrates mass above the midpoint with slight variance.")
+          p(class = "text-muted", " Beta(alpha = 3, beta = 2) concentrates mass above the midpoint with slight variance. Generally above average performance.")
         ),
         column(
           width = 6,
           h4("Baseline Profile - Poor"),
           plotOutput("baselinePlot_poor", height = "280px"),
-          p(class = "text-muted", "Beta(alpha = 2, beta = 3) concentrates mass above the midpoint with slight variance."),
+          p(class = "text-muted", "Beta(alpha = 2, beta = 3) concentrates mass below the midpoint with slight variance. Generally below average performance."),
           h4("Baseline Profile - First or Eighth"),
           plotOutput("baselinePlot_first_eighth", height = "280px"),
           p(class = "text-muted", "Beta(alpha = 0.75, beta = 0.75) shifts probability toward high ceiling and low floor compositions."),
           h4("Baseline Profile - Setsuko"),
           plotOutput("baselinePlot_setsuko", height = "280px"),
-          p(class = "text-muted", "Beta(alpha = 4, beta = 1) shifts probability toward high skill output, and generally places quite high.")
+          p(class = "text-muted", "Beta(alpha = 4, beta = 1) shifts probability toward high skill output, avoids low skill outputs, and generally playes at quite high levels.")
         )
-      ),
-      hr(),
-      h4("Additional Notes & Comparison Space"),
-      p("Leave your own commentary, preset rules, or tournament context here as you refine the model.")
+      )
     ),
     
     # ---------------------------------------------------------
@@ -105,7 +106,7 @@ ui <- fluidPage(
                             textInput(
                               inputId = paste0("name_", i),
                               label = NULL,
-                              value = paste("Player", i),
+                              value = default_profile,
                               placeholder = paste("Player", i)
                             )
                         ),
@@ -114,7 +115,7 @@ ui <- fluidPage(
                               inputId = paste0("profile_", i),
                               label = NULL,
                               choices = names(player_profiles),
-                              selected = "Custom"
+                              selected = default_profile
                             )
                         )
                     ),
@@ -125,14 +126,14 @@ ui <- fluidPage(
                 
                 # Alpha row: Slider (8 cols) + Compact Numeric Box (4 cols)
                 fluidRow(
-                  column(8, sliderInput(paste0("alpha_", i), "Alpha", min = 0.01, max = 5, value = 1, step = 0.01)),
-                  column(4, numericInput(paste0("num_box_alpha_", i), "Exact", min = 0.01, max = 5, value = 1, step = 0.01))
+                  column(8, sliderInput(paste0("alpha_", i), "Alpha", min = 0.01, max = 5, value = default_alpha, step = 0.01)),
+                  column(4, numericInput(paste0("num_box_alpha_", i), "Exact", min = 0.01, max = 5, value = default_alpha, step = 0.01))
                 ),
                 
                 # Beta row: Slider (8 cols) + Compact Numeric Box (4 cols)
                 fluidRow(
-                  column(8, sliderInput(paste0("beta_", i), "Beta", min = 0.01, max = 5, value = 1, step = 0.01)),
-                  column(4, numericInput(paste0("num_box_beta_", i), "Exact", min = 0.01, max = 5, value = 1, step = 0.01))
+                  column(8, sliderInput(paste0("beta_", i), "Beta", min = 0.01, max = 5, value = default_beta, step = 0.01)),
+                  column(4, numericInput(paste0("num_box_beta_", i), "Exact", min = 0.01, max = 5, value = default_beta, step = 0.01))
                 )
             )
           }),
@@ -148,7 +149,7 @@ ui <- fluidPage(
                               textInput(
                                 inputId = paste0("name_", i),
                                 label = NULL,
-                                value = paste("Player", i),
+                                value = default_profile,
                                 placeholder = paste("Player", i)
                               )
                           ),
@@ -157,7 +158,7 @@ ui <- fluidPage(
                                 inputId = paste0("profile_", i),
                                 label = NULL,
                                 choices = names(player_profiles),
-                                selected = "Custom"
+                                selected = default_profile
                               )
                           )
                       ),
@@ -168,14 +169,14 @@ ui <- fluidPage(
                   
                   # Alpha row: Slider (8 cols) + Compact Numeric Box (4 cols)
                   fluidRow(
-                    column(8, sliderInput(paste0("alpha_", i), "Alpha", min = 0.01, max = 5, value = 1, step = 0.01)),
-                    column(4, numericInput(paste0("num_box_alpha_", i), "Exact", min = 0.01, max = 5, value = 1, step = 0.01))
+                    column(8, sliderInput(paste0("alpha_", i), "Alpha", min = 0.01, max = 5, value = default_alpha, step = 0.01)),
+                    column(4, numericInput(paste0("num_box_alpha_", i), "Exact", min = 0.01, max = 5, value = default_alpha, step = 0.01))
                   ),
                   
                   # Beta row: Slider (8 cols) + Compact Numeric Box (4 cols)
                   fluidRow(
-                    column(8, sliderInput(paste0("beta_", i), "Beta", min = 0.01, max = 5, value = 1, step = 0.01)),
-                    column(4, numericInput(paste0("num_box_beta_", i), "Exact", min = 0.01, max = 5, value = 1, step = 0.01))
+                    column(8, sliderInput(paste0("beta_", i), "Beta", min = 0.01, max = 5, value = default_beta, step = 0.01)),
+                    column(4, numericInput(paste0("num_box_beta_", i), "Exact", min = 0.01, max = 5, value = default_beta, step = 0.01))
                   )
               )
             })
@@ -207,7 +208,7 @@ ui <- fluidPage(
         p("As noted in 1, the skill output for a given player does not directly translate into points. First, these skill outputs can take decimal places. Next, while obtaining a six for a particular game could be a strong performance, it is possible that a multitude of other players high-rolled and relative to those other performances, a seven may correspond to fewer earned points."),
         p("I simulate the earned points for each player in the simulation as follows: "),
         p("1. For each player, draw a skill output"),
-        p("2. Rank each output, and for each player, return points for their respective placements"),
+        p("2. Rank each output, and (2.5) for each player, return points for their respective placements"),
         p("3. Repeat four times and calculate the cumulative points for each player. Record the second highest total score."),
         p("Note: This approach does not take into account the human, emotional side of tournament play! Generally, we should not assume the distribution of skill outputs to remain identical game to game for a given player. For example, players ranked outside of the top 2 going into game 4 will most likely shift to an increased variance playstyle to overtake the currently ranked 1 and 2 players.")
       ),
@@ -233,6 +234,11 @@ server <- function(input, output, session) {
     } else {
       trimws(val)
     }
+  }
+  
+  get_unique_player_labels <- function() {
+    raw_labels <- vapply(seq_len(n_players), get_player_label, character(1))
+    make.unique(raw_labels, sep = " ")
   }
   
   # --- Page 1: Baseline Beta plots ---
@@ -303,9 +309,9 @@ server <- function(input, output, session) {
       y = dbeta(x, shape1 = 4, shape2 = 1)
     )
     ggplot(df, aes(x = x, y = y)) +
-      geom_line(linewidth = 1, color = "#c05621") +
+      geom_line(linewidth = 1, color = "#2b6cb0") +
       theme_bw() +
-      labs(x = "Score", y = "PDF", title = "Baseline B: Beta(4, 1)")
+      labs(x = "Skill", y = "PDF", title = "Baseline B: Beta(4, 1)")
   })
   
   # --- Page 2: Setting your own players ---
@@ -330,13 +336,25 @@ server <- function(input, output, session) {
   lapply(1:n_players, function(i) {
     local({
       idx <- i
-      prof_id <- paste0("profile_", idx)
+      auto_managed_name <- reactiveVal(TRUE)
+      last_auto_name <- reactiveVal(default_profile)
+      
+      name_id  <- paste0("name_", idx)
+      prof_id  <- paste0("profile_", idx)
       a_slider <- paste0("alpha_", idx)
       a_box    <- paste0("num_box_alpha_", idx)
       b_slider <- paste0("beta_", idx)
       b_box    <- paste0("num_box_beta_", idx)
       
-      # When a baseline profile is selected, update alpha & beta inputs
+      # Track whether the user has typed a custom name
+      observeEvent(input[[name_id]], {
+        current_name <- trimws(input[[name_id]])
+        if (!identical(current_name, last_auto_name())) {
+          auto_managed_name(FALSE)
+        }
+      }, ignoreInit = TRUE)
+      
+      # When a baseline profile is selected, update alpha & beta inputs and (if not customized) player name
       observeEvent(input[[prof_id]], {
         prof_name <- input[[prof_id]]
         vals <- player_profiles[[prof_name]]
@@ -347,6 +365,11 @@ server <- function(input, output, session) {
           updateNumericInput(session, a_box, value = a_val)
           updateSliderInput(session, b_slider, value = b_val)
           updateNumericInput(session, b_box, value = b_val)
+          
+          if (isTRUE(auto_managed_name())) {
+            last_auto_name(prof_name)
+            updateTextInput(session, name_id, value = prof_name)
+          }
         }
       }, ignoreInit = TRUE)
       
@@ -388,20 +411,21 @@ server <- function(input, output, session) {
   
   output$distPlot <- renderPlot({
     x <- seq(0, 1, 0.01)
+    player_labels <- get_unique_player_labels()
     
     # Build combined dataframe for players whose "Plot PDF" toggle is checked
     plot_df <- bind_rows(lapply(1:n_players, function(i) {
       show_p <- input[[paste0("show_", i)]]
       a <- input[[paste0("alpha_", i)]]
       b <- input[[paste0("beta_", i)]]
-      req(a, b)
+      req(a, b, !is.na(a), !is.na(b), a > 0, b > 0)
       
       if (!isTRUE(show_p)) {
         return(NULL)
       }
       
       data.frame(
-        Player = get_player_label(i),
+        Player = player_labels[i],
         x = x * 8,
         y = dbeta(x, a, b)
       )
@@ -419,16 +443,15 @@ server <- function(input, output, session) {
   
   # --- Page 3: Simulation ---
   sim_data <- reactive({
-    req(input$alpha_1, input$beta_1)
     game_id <- 1:40000
-    player_labels <- vapply(1:n_players, get_player_label, character(1))
+    player_labels <- get_unique_player_labels()
     
-    games_df <- bind_rows(lapply(1:n_players, function(i) {
+    games_df <- bind_rows(lapply(seq_len(n_players), function(i) {
       a <- input[[paste0("alpha_", i)]]
       b <- input[[paste0("beta_", i)]]
-      req(a, b)
+      req(a, b, !is.na(a), !is.na(b), a > 0, b > 0)
       data.frame(
-        Player = get_player_label(i),
+        Player = player_labels[i],
         game_id = game_id,
         skill_output = rbeta(length(game_id), a, b) * 8
       )
