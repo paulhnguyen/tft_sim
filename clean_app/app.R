@@ -46,6 +46,7 @@ ui <- fluidPage(
     .plot-toggle .checkbox { margin-top: 0; margin-bottom: 0; min-height: unset; }
     .plot-toggle label { font-size: 12px; font-weight: normal; padding-left: 18px; white-space: nowrap; }
     #toggle_extra_players { margin-top: 6px; width: 100%; }
+    #run_sim { margin-bottom: 14px; }
     .placeholder-box { background: #f8f9fa; border-left: 3px solid #6c757d; padding: 10px 14px; margin-bottom: 14px; }
     pre.code-sample { background: #f4f4f4; padding: 10px; border-radius: 4px; font-size: 12px; }
   "))),
@@ -218,6 +219,7 @@ ui <- fluidPage(
         p("3. Repeat four times and calculate the cumulative points for each player. Record the second highest total score."),
         p("Note: This approach does not take into account the human, emotional side of tournament play! Generally, we should not assume the distribution of skill outputs to remain identical game to game for a given player. For example, players ranked outside of the top 2 going into game 4 will most likely shift to an increased variance playstyle to overtake the currently ranked 1 and 2 players.")
       ),
+      actionButton("run_sim", "Run Simulation", class = "btn-primary"),
       h4("Simulation Summary Table"),
       tableOutput("simSummaryTable"),
       h4("Simulated Distributions"),
@@ -344,6 +346,7 @@ server <- function(input, output, session) {
       idx <- i
       auto_managed_name <- reactiveVal(TRUE)
       last_auto_name <- reactiveVal(default_profile)
+      applying_profile <- FALSE
       
       name_id  <- paste0("name_", idx)
       prof_id  <- paste0("profile_", idx)
@@ -365,6 +368,9 @@ server <- function(input, output, session) {
         prof_name <- input[[prof_id]]
         vals <- player_profiles[[prof_name]]
         if (!is.null(vals)) {
+          applying_profile <<- TRUE
+          on.exit({ applying_profile <<- FALSE }, add = TRUE)
+          
           a_val <- vals[["alpha"]]
           b_val <- vals[["beta"]]
           updateSliderInput(session, a_slider, value = a_val)
@@ -381,6 +387,7 @@ server <- function(input, output, session) {
       
       # If the user manually edits alpha or beta away from the active profile, switch dropdown to "Custom"
       observeEvent(list(input[[a_slider]], input[[a_box]], input[[b_slider]], input[[b_box]]), {
+        if (isTRUE(applying_profile)) return()
         prof_name <- input[[prof_id]]
         vals <- player_profiles[[prof_name]]
         if (!is.null(vals) && !is.null(input[[a_slider]]) && !is.null(input[[b_slider]])) {
@@ -396,20 +403,34 @@ server <- function(input, output, session) {
           p <- param
           slider_id <- paste0(p, "_", idx)
           box_id    <- paste0("num_box_", p, "_", idx)
+          syncing   <- FALSE
           
           # Slider -> Numeric Box
           observeEvent(input[[slider_id]], {
-            if (!is.null(input[[box_id]]) && !is.na(input[[box_id]]) && input[[slider_id]] != input[[box_id]]) {
-              updateNumericInput(session, box_id, value = input[[slider_id]])
+            if (isTRUE(syncing)) return()
+            s_val <- input[[slider_id]]
+            b_val <- input[[box_id]]
+            if (!is.null(s_val) && !is.na(s_val) && !is.null(b_val) && !is.na(b_val) &&
+                !isTRUE(all.equal(s_val, b_val, tolerance = 1e-6))) {
+              syncing <<- TRUE
+              on.exit({ syncing <<- FALSE }, add = TRUE)
+              updateNumericInput(session, box_id, value = s_val)
             }
-          })
+          }, ignoreInit = TRUE)
           
-          # Numeric Box -> Slider
+          # Numeric Box -> Slider (only sync once a valid in-range number is entered)
           observeEvent(input[[box_id]], {
-            if (!is.null(input[[box_id]]) && !is.na(input[[box_id]]) && input[[box_id]] != input[[slider_id]]) {
-              updateSliderInput(session, slider_id, value = input[[box_id]])
+            if (isTRUE(syncing)) return()
+            b_val <- input[[box_id]]
+            s_val <- input[[slider_id]]
+            if (!is.null(b_val) && !is.na(b_val) && b_val >= 0.01 && b_val <= 5 &&
+                !is.null(s_val) && !is.na(s_val) &&
+                !isTRUE(all.equal(b_val, s_val, tolerance = 1e-6))) {
+              syncing <<- TRUE
+              on.exit({ syncing <<- FALSE }, add = TRUE)
+              updateSliderInput(session, slider_id, value = b_val)
             }
-          })
+          }, ignoreInit = TRUE)
         })
       }
     })
@@ -447,14 +468,14 @@ server <- function(input, output, session) {
       labs(x = "Skill", y = "PDF", color = NULL)
   })
   
-  # --- Page 3: Simulation ---
-  sim_data <- reactive({
+  # --- Page 3: Simulation (recalculates on initial load and when Run Simulation is clicked) ---
+  sim_data <- eventReactive(input$run_sim, {
     game_id <- 1:40000
-    player_labels <- get_unique_player_labels()
+    player_labels <- isolate(get_unique_player_labels())
     
     games_df <- bind_rows(lapply(seq_len(n_players), function(i) {
-      a <- input[[paste0("alpha_", i)]]
-      b <- input[[paste0("beta_", i)]]
+      a <- isolate(input[[paste0("alpha_", i)]])
+      b <- isolate(input[[paste0("beta_", i)]])
       req(a, b, !is.na(a), !is.na(b), a > 0, b > 0)
       data.frame(
         Player = player_labels[i],
@@ -479,11 +500,16 @@ server <- function(input, output, session) {
       mutate(sim_rank = rank(-total_points, ties.method = "random")) %>%
       ungroup()
     
-    top_scores <- total_point_df %>%
-      filter(sim_rank == 1)
+    sim_counts <- total_point_df %>%
+      count(Player, total_points, name = "n")
     
-    top_two_scores <- total_point_df %>%
-      filter(sim_rank <= 2)
+    top_counts <- total_point_df %>%
+      filter(sim_rank == 1) %>%
+      count(Player, total_points, name = "n")
+    
+    top_two_counts <- total_point_df %>%
+      filter(sim_rank <= 2) %>%
+      count(Player, total_points, name = "n")
     
     second_scores <- total_point_df %>%
       filter(sim_rank == 2)
@@ -501,23 +527,21 @@ server <- function(input, output, session) {
       arrange(factor(Player, levels = player_labels))
     
     list(
-      points = point_df,
-      totals = total_point_df,
-      top_scores = top_scores,
-      top_two_scores = top_two_scores,
-      second_scores = second_scores,
+      sim_counts = sim_counts,
+      top_counts = top_counts,
+      top_two_counts = top_two_counts,
       summary_table = summary_table
     )
-  })
+  }, ignoreNULL = FALSE)
   
   output$simSummaryTable <- renderTable({
     sim_data()$summary_table
   }, striped = TRUE, bordered = TRUE, spacing = "s")
   
   output$simPlot <- renderPlot({
-    df <- sim_data()$totals
-    ggplot(df, aes(x = total_points, fill = Player)) +
-      geom_bar(color = "white") +
+    df <- sim_data()$sim_counts
+    ggplot(df, aes(x = total_points, y = n, fill = Player)) +
+      geom_col(color = "white") +
       theme_bw() +
       labs(
         x = "Total Points, 4 games",
@@ -529,9 +553,9 @@ server <- function(input, output, session) {
   })
   
   output$topPlot <- renderPlot({
-    df <- sim_data()$top_scores
-    ggplot(df, aes(x = total_points)) +
-      geom_bar(color = "white") +
+    df <- sim_data()$top_counts
+    ggplot(df, aes(x = total_points, y = n)) +
+      geom_col(color = "white") +
       theme_bw() +
       labs(
         x = "Total Points, 4 games",
@@ -542,9 +566,9 @@ server <- function(input, output, session) {
   })
   
   output$secondPlot <- renderPlot({
-    df <- sim_data()$top_two_scores
-    ggplot(df, aes(x = total_points)) +
-      geom_bar(color = "white") +
+    df <- sim_data()$top_two_counts
+    ggplot(df, aes(x = total_points, y = n)) +
+      geom_col(color = "white") +
       theme_bw() +
       labs(
         x = "Total Points, 4 games",
@@ -556,4 +580,3 @@ server <- function(input, output, session) {
 }
 
 shinyApp(ui = ui, server = server)
-
