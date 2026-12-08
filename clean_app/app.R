@@ -1,6 +1,12 @@
 library(shiny)
 library(ggplot2)
 library(dplyr)
+# Force Shinylive to bundle ggplot2's hidden WebR dependencies
+if (FALSE) {
+  library(S7)
+  library(munsell)
+}
+
 
 n_players <- 8
 default_profile <- "Normal"
